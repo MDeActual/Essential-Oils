@@ -61,5 +61,13 @@
     "@prisma/client": "^7.7.0",
     "express": "^5.2.1",
     "pg": "^8.16.3"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6"
+    },
+    "prisma": {
+      "mysql2": "3.27.0"
+    }
   }
 }
