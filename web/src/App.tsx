@@ -38,6 +38,9 @@ function App() {
   const [protocolDetail, setProtocolDetail] = useState<ProtocolDetail | null>(null);
   const [analyticsDetail, setAnalyticsDetail] = useState<AnalyticsProtocolDetailPayload | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailRevision, setDetailRevision] = useState(0);
+  const [protocolError, setProtocolError] = useState<string | null>(null);
+  const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const selectedProtocolIdRef = useRef<string | null>(null);
 
   const selectedProtocol = useMemo(
@@ -50,7 +53,8 @@ function App() {
     selectedProtocolIdRef.current = protocolId;
     setProtocolDetail(null);
     setAnalyticsDetail(null);
-    setError(null);
+    setProtocolError(null);
+    setAnalyticsError(null);
     setDetailLoading(protocolId !== null);
     setSelectedProtocolId(protocolId);
   }, []);
@@ -72,6 +76,7 @@ function App() {
         ? currentProtocolId
         : nextProtocols[0]?.protocolId ?? null;
       selectProtocol(nextSelectedProtocolId);
+      setDetailRevision((revision) => revision + 1);
       setState("ready");
     } catch (cause) {
       setState("error");
@@ -92,33 +97,31 @@ function App() {
   useEffect(() => {
     setProtocolDetail(null);
     setAnalyticsDetail(null);
-    setError(null);
+    setProtocolError(null);
+    setAnalyticsError(null);
     if (!selectedProtocolId) {
+      setDetailLoading(false);
       return;
     }
 
+    setDetailLoading(true);
     let cancelled = false;
-    (async () => {
-      try {
-        const [nextProtocolDetail, nextAnalyticsDetail] = await Promise.all([
-          getProtocol(selectedProtocolId),
-          getAnalyticsProtocol(selectedProtocolId),
-        ]);
-        if (cancelled) return;
-        setProtocolDetail(nextProtocolDetail);
-        setAnalyticsDetail(nextAnalyticsDetail);
-        setDetailLoading(false);
-      } catch (cause) {
-        if (cancelled) return;
-        setError(formatError(cause));
-        setDetailLoading(false);
-      }
-    })();
+    const protocolRequest = getProtocol(selectedProtocolId).then(
+      (detail) => { if (!cancelled) setProtocolDetail(detail); },
+      (cause: unknown) => { if (!cancelled) setProtocolError(formatError(cause)); }
+    );
+    const analyticsRequest = getAnalyticsProtocol(selectedProtocolId).then(
+      (detail) => { if (!cancelled) setAnalyticsDetail(detail); },
+      (cause: unknown) => { if (!cancelled) setAnalyticsError(formatError(cause)); }
+    );
+    void Promise.all([protocolRequest, analyticsRequest]).then(() => {
+      if (!cancelled) setDetailLoading(false);
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [selectedProtocolId]);
+  }, [selectedProtocolId, detailRevision]);
 
   return (
     <main className="dashboard">
@@ -220,7 +223,9 @@ function App() {
           <h2>Selected Protocol Detail</h2>
           {!selectedProtocol && <p>Select a protocol.</p>}
           {selectedProtocol && detailLoading && <p>Loading protocol details...</p>}
-          {selectedProtocol && protocolDetail && analyticsDetail && (
+          {selectedProtocol && protocolError && <p className="error">Protocol details unavailable: {protocolError}</p>}
+          {selectedProtocol && analyticsError && <p className="error">Segment metrics unavailable: {analyticsError}</p>}
+          {selectedProtocol && protocolDetail && (
             <>
               <p>
                 <strong>{protocolDetail.protocolId}</strong> · {protocolDetail.goal}
@@ -237,6 +242,10 @@ function App() {
                 ))}
               </ol>
 
+            </>
+          )}
+          {selectedProtocol && analyticsDetail && (
+            <>
               <h3>Segment Metrics</h3>
               <ul>
                 <li>Eligible records: {analyticsDetail.eligibleRecordCount}</li>
